@@ -58,7 +58,7 @@ local N3Z_VERSION = "v2.4.7"
 -- add a module: {id,name,version,game,placeIds?,gameIds?,file,envKey?,coreFile?,platformFiles?,visualOcclusion?}
 local MODULES = {
     { id = "velo", name = "Velo [Release]", configName = "Velo",
-      version = "1.0.1", game = "Velo [Release]",
+      version = "1.1.0", game = "Velo [Release]",
       placeIds = { 140143617091915 }, gameIds = { 10786038008 },
       file = "modules/velo.lua", envKey = "__N3Z_VELO",
       visualOcclusion = true,

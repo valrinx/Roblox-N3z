@@ -174,6 +174,45 @@ return function(ctx)
         hudBody.Text = "Speed: 0.0 | Zone: --"
     end
 
+    -- Wind & Race Progress HUD
+    local windBg = newDrawing("Square")
+    local windBorder = newDrawing("Square")
+    local windTitle = newDrawing("Text")
+    local windBody = newDrawing("Text")
+    if windBg then
+        windBg.Filled = true
+        windBg.Color = Color3.fromRGB(12, 16, 24)
+        windBg.Transparency = 0.82
+        windBg.Position = Vector2.new(18, 196)
+        windBg.Size = Vector2.new(252, 82)
+    end
+    if windBorder then
+        windBorder.Filled = false
+        windBorder.Thickness = 1
+        windBorder.Color = Color3.fromRGB(56, 189, 248)
+        windBorder.Transparency = 0.9
+        windBorder.Position = Vector2.new(18, 196)
+        windBorder.Size = Vector2.new(252, 82)
+    end
+    if windTitle then
+        windTitle.Size = 14
+        windTitle.Center = false
+        windTitle.Outline = true
+        windTitle.Color = Color3.fromRGB(100, 210, 255)
+        windTitle.Transparency = 1
+        windTitle.Position = Vector2.new(28, 204)
+        windTitle.Text = "WIND & RACE PROGRESS"
+    end
+    if windBody then
+        windBody.Size = 13
+        windBody.Center = false
+        windBody.Outline = true
+        windBody.Color = Color3.fromRGB(235, 240, 250)
+        windBody.Transparency = 1
+        windBody.Position = Vector2.new(28, 224)
+        windBody.Text = "Wind: -- | Zone: --"
+    end
+
     local function bindQuickVote(onVote)
         local conn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
             if destroyed or gameProcessed then return end
@@ -196,6 +235,10 @@ return function(ctx)
             if hudBorder then hudBorder.Visible = false end
             if hudTitle then hudTitle.Visible = false end
             if hudBody then hudBody.Visible = false end
+            if windBg then windBg.Visible = false end
+            if windBorder then windBorder.Visible = false end
+            if windTitle then windTitle.Visible = false end
+            if windBody then windBody.Visible = false end
             return
         end
 
@@ -280,13 +323,35 @@ return function(ctx)
         if hudBody then
             if showHud then
                 hudBody.Text = string.format(
-                    "Speed: %.1f | Zone: %s\nCourse: %s m",
+                    "Speed: %.1f | Gear: %s/%s | Zone: %s\nCourse: %s m",
                     state.speed or 0,
+                    tostring(state.gear or "--"),
+                    tostring(state.optimalGear or "--"),
                     tostring(state.zone or "--"),
                     tostring(state.courseLength or 0)
                 )
             end
             hudBody.Visible = showHud
+        end
+
+        -- 4) Wind & Race Progress HUD
+        local showWindHud = state.showWindRaceHUD == true
+        if windBg then windBg.Visible = showWindHud end
+        if windBorder then windBorder.Visible = showWindHud end
+        if windTitle then windTitle.Visible = showWindHud end
+        if windBody then
+            if showWindHud then
+                windBody.Text = string.format(
+                    "Wind: %s | Zone: %s\nPos: %s | Dist: %.1f%%\nLast: %s | Best: %s",
+                    tostring(state.windText or "--"),
+                    tostring(state.zone or "--"),
+                    tostring(state.rankText or "--"),
+                    tonumber(state.progressPct) or 0,
+                    tostring(state.lastLapText or "--:--.---"),
+                    tostring(state.bestLapText or "--:--.---")
+                )
+            end
+            windBody.Visible = showWindHud
         end
     end
 
@@ -305,7 +370,12 @@ return function(ctx)
         removeDrawing(hudBorder)
         removeDrawing(hudTitle)
         removeDrawing(hudBody)
+        removeDrawing(windBg)
+        removeDrawing(windBorder)
+        removeDrawing(windTitle)
+        removeDrawing(windBody)
         draftLine, hudBg, hudBorder, hudTitle, hudBody = nil, nil, nil, nil, nil
+        windBg, windBorder, windTitle, windBody = nil, nil, nil, nil
         if type(occlusionCleanup) == "function" then
             pcall(occlusionCleanup)
             occlusionCleanup = nil

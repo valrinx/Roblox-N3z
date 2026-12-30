@@ -71,6 +71,48 @@ return function(ctx)
     bodyLabel.Text = "Speed: 0.0 | Zone: --"
     bodyLabel.Parent = hudCard
 
+    local windCard = Instance.new("Frame")
+    windCard.Name = "WindRaceCard"
+    windCard.Size = UDim2.fromOffset(224, 68)
+    windCard.Position = UDim2.new(0, 14, 0, 134)
+    windCard.BackgroundColor3 = Color3.fromRGB(12, 16, 24)
+    windCard.BackgroundTransparency = 0.18
+    windCard.BorderSizePixel = 0
+    windCard.Visible = false
+    windCard.Parent = hudGui
+
+    local windCorner = Instance.new("UICorner")
+    windCorner.CornerRadius = UDim.new(0, 8)
+    windCorner.Parent = windCard
+
+    local windStroke = Instance.new("UIStroke")
+    windStroke.Color = Color3.fromRGB(56, 189, 248)
+    windStroke.Thickness = 1
+    windStroke.Parent = windCard
+
+    local windTitle = Instance.new("TextLabel")
+    windTitle.Size = UDim2.new(1, -16, 0, 16)
+    windTitle.Position = UDim2.fromOffset(8, 4)
+    windTitle.BackgroundTransparency = 1
+    windTitle.Font = Enum.Font.GothamBold
+    windTitle.TextSize = 11
+    windTitle.TextXAlignment = Enum.TextXAlignment.Left
+    windTitle.TextColor3 = Color3.fromRGB(100, 210, 255)
+    windTitle.Text = "WIND & RACE PROGRESS"
+    windTitle.Parent = windCard
+
+    local windBody = Instance.new("TextLabel")
+    windBody.Size = UDim2.new(1, -16, 0, 44)
+    windBody.Position = UDim2.fromOffset(8, 20)
+    windBody.BackgroundTransparency = 1
+    windBody.Font = Enum.Font.Gotham
+    windBody.TextSize = 10
+    windBody.TextXAlignment = Enum.TextXAlignment.Left
+    windBody.TextYAlignment = Enum.TextYAlignment.Top
+    windBody.TextColor3 = Color3.fromRGB(235, 240, 250)
+    windBody.Text = "Wind: -- | Zone: --"
+    windBody.Parent = windCard
+
     local function ensureRiderVisual(plr, char, root)
         local entry = riderObjects[plr]
         if entry and entry.char == char and entry.billboard and entry.billboard.Parent then
@@ -148,13 +190,13 @@ return function(ctx)
         if beamAttachmentB then pcall(function() beamAttachmentB:Destroy() end) beamAttachmentB = nil end
     end
 
-    local function isHudOccluded()
+    local function isCardOccluded(card)
         local dock = ctx and ctx.dock
         if not dock or type(dock.GetOcclusionRects) ~= "function" then return false end
         local ok, rects = pcall(function() return dock:GetOcclusionRects() end)
         if not ok or type(rects) ~= "table" then return false end
-        local pos = hudCard.AbsolutePosition
-        local size = hudCard.AbsoluteSize
+        local pos = card.AbsolutePosition
+        local size = card.AbsoluteSize
         for _, r in ipairs(rects) do
             if pos.X < r.x + r.w and pos.X + size.X > r.x and pos.Y < r.y + r.h and pos.Y + size.Y > r.y then
                 return true
@@ -166,7 +208,7 @@ return function(ctx)
     local function updateVisuals(state)
         if destroyed then return end
 
-        local anyNeeded = state.showRider3SP or state.showTelemetryHUD
+        local anyNeeded = state.showRider3SP or state.showTelemetryHUD or state.showWindRaceHUD
         hudGui.Enabled = anyNeeded
 
         -- 1) Rider 3SP
@@ -222,16 +264,34 @@ return function(ctx)
         end
 
         -- 3) Live Telemetry HUD (respects Dock occlusion)
-        if state.showTelemetryHUD and not isHudOccluded() then
+        if state.showTelemetryHUD and not isCardOccluded(hudCard) then
             hudCard.Visible = true
             bodyLabel.Text = string.format(
-                "Speed: %.1f | Zone: %s\nCourse: %s m",
+                "Speed: %.1f | Gear: %s/%s | Zone: %s\nCourse: %s m",
                 state.speed or 0,
+                tostring(state.gear or "--"),
+                tostring(state.optimalGear or "--"),
                 tostring(state.zone or "--"),
                 tostring(state.courseLength or 0)
             )
         else
             hudCard.Visible = false
+        end
+
+        -- 4) Wind & Race Progress HUD (respects Dock occlusion)
+        if state.showWindRaceHUD and not isCardOccluded(windCard) then
+            windCard.Visible = true
+            windBody.Text = string.format(
+                "Wind: %s | Zone: %s\nPos: %s | Dist: %.1f%%\nLast: %s | Best: %s",
+                tostring(state.windText or "--"),
+                tostring(state.zone or "--"),
+                tostring(state.rankText or "--"),
+                tonumber(state.progressPct) or 0,
+                tostring(state.lastLapText or "--:--.---"),
+                tostring(state.bestLapText or "--:--.---")
+            )
+        else
+            windCard.Visible = false
         end
     end
 
