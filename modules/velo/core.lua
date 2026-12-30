@@ -1,4 +1,4 @@
--- N3Z Velo [Release] v1.1.0 | all gameplay features default OFF
+-- N3Z Velo [Release] v1.2.0 | all gameplay features default OFF
 return function(Window, ctx)
     local Players = game:GetService("Players")
     local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,18 +15,13 @@ return function(Window, ctx)
     end
 
     local veloFolder = ReplicatedStorage:FindFirstChild("Velo")
-    local BikeConfig, Dynamics, Course, Rewards = nil, nil, nil, nil
+    local BikeConfig, Course, Rewards = nil, nil, nil
     local ClubRemote = nil
     if veloFolder then
         local bcMod = veloFolder:FindFirstChild("BikeConfig")
         if bcMod and bcMod:IsA("ModuleScript") then
             local ok, res = pcall(require, bcMod)
             if ok and type(res) == "table" then BikeConfig = res end
-        end
-        local dynMod = veloFolder:FindFirstChild("Dynamics")
-        if dynMod and dynMod:IsA("ModuleScript") then
-            local ok, res = pcall(require, dynMod)
-            if ok and type(res) == "table" then Dynamics = res end
         end
         local crsMod = veloFolder:FindFirstChild("Course")
         if crsMod and crsMod:IsA("ModuleScript") then
@@ -44,23 +39,6 @@ return function(Window, ctx)
         end
     end
 
-    -- Snapshot original BikeConfig & Dynamics for deterministic restore
-    local origBikeConfig = {}
-    if BikeConfig then
-        for k, v in pairs(BikeConfig) do
-            if type(v) ~= "table" then
-                origBikeConfig[k] = v
-            end
-        end
-    end
-
-    local origDynamics = {}
-    if Dynamics then
-        origDynamics.crash = Dynamics.crash
-        origDynamics.fall = Dynamics.fall
-        origDynamics.wobble = Dynamics.wobble
-    end
-
     local running = true
     local connections = {}
     local function connect(sig, fn)
@@ -70,11 +48,6 @@ return function(Window, ctx)
     end
 
     local settings = {
-        infiniteStamina = false,
-        noFalls = false,
-        enhancedDraft = false,
-        draftMultiplier = 2.0,
-        enhancedGrip = false,
         autoGear = false,
 
         rider3SP = false,
@@ -82,118 +55,26 @@ return function(Window, ctx)
         telemetryHUD = false,
         windRaceHUD = false,
 
-        onFootSpeed = false,
-        onFootWalkSpeed = 18,
-
         autoClaimQuests = false,
         autoClaimDaily = false,
         autoSpin = false,
     }
 
-    local savedWalkSpeed = nil
-
-    local function restoreKeys(keys)
-        if not BikeConfig then return end
-        for _, k in ipairs(keys) do
-            if origBikeConfig[k] ~= nil then
-                BikeConfig[k] = origBikeConfig[k]
-            end
-        end
-    end
-
-    local function applyStamina()
-        if not BikeConfig then return end
-        if settings.infiniteStamina then
-            BikeConfig.Drain = 0
-            BikeConfig.ClimbDrain = 0
-            BikeConfig.JumpCost = 0
-            BikeConfig.FatiguePower = 1
-            BikeConfig.EasyRecover = 20
-            BikeConfig.TempoRecover = 20
-        else
-            restoreKeys({ "Drain", "ClimbDrain", "JumpCost", "FatiguePower", "EasyRecover", "TempoRecover" })
-        end
-    end
-
-    local function applyNoFalls()
-        if BikeConfig then
-            if settings.noFalls then
-                BikeConfig.NoFalls = true
-            else
-                restoreKeys({ "NoFalls" })
-            end
-        end
-        if Dynamics then
-            if settings.noFalls then
-                Dynamics.crash = function() return end
-                Dynamics.fall = function() return end
-                Dynamics.wobble = function() return end
-            else
-                if origDynamics.crash then Dynamics.crash = origDynamics.crash end
-                if origDynamics.fall then Dynamics.fall = origDynamics.fall end
-                if origDynamics.wobble then Dynamics.wobble = origDynamics.wobble end
-            end
-        end
-    end
-
-    local function applyDraft()
-        if not BikeConfig then return end
-        if settings.enhancedDraft then
-            local mult = settings.draftMultiplier
-            if origBikeConfig.DraftMax then
-                BikeConfig.DraftMax = origBikeConfig.DraftMax * mult
-            end
-            if origBikeConfig.DraftReach then
-                BikeConfig.DraftReach = origBikeConfig.DraftReach * mult
-            end
-            if origBikeConfig.DraftSave then
-                BikeConfig.DraftSave = math.min(0.95, origBikeConfig.DraftSave * mult)
-            end
-            if origBikeConfig.DraftShelter then
-                BikeConfig.DraftShelter = origBikeConfig.DraftShelter * mult
-            end
-        else
-            restoreKeys({ "DraftMax", "DraftReach", "DraftSave", "DraftShelter" })
-        end
-    end
-
-    local function applyGrip()
-        if not BikeConfig then return end
-        if settings.enhancedGrip then
-            BikeConfig.CurveAssist = 1
-            BikeConfig.EdgeAssist = 1
-            if origBikeConfig.Centering then
-                BikeConfig.Centering = math.max(origBikeConfig.Centering * 2, 3)
-            end
-            if origBikeConfig.ContactGrip then
-                BikeConfig.ContactGrip = math.max(origBikeConfig.ContactGrip * 2, 5)
-            end
-            if origBikeConfig.LateralAccel then
-                BikeConfig.LateralAccel = math.max(origBikeConfig.LateralAccel * 1.8, 24)
-            end
-            BikeConfig.JumpsEnabled = true
-        else
-            restoreKeys({ "CurveAssist", "EdgeAssist", "Centering", "ContactGrip", "LateralAccel", "JumpsEnabled" })
-        end
-    end
-
-    local function resetAllConfigs()
-        if BikeConfig then
-            for k, v in pairs(origBikeConfig) do
-                BikeConfig[k] = v
-            end
-        end
-        if Dynamics then
-            if origDynamics.crash then Dynamics.crash = origDynamics.crash end
-            if origDynamics.fall then Dynamics.fall = origDynamics.fall end
-            if origDynamics.wobble then Dynamics.wobble = origDynamics.wobble end
-        end
-    end
-
     -- Runtime state & player data table discovery (via getgc)
     local cachedRideState = nil
+    local cachedRideSettings = nil
     local cachedPlayerData = nil
     local lastGcScan = 0
+
+    local function isBetterRideState(candidate, current)
+        if not current then return true end
+        local candSpeed = tonumber(rawget(candidate, "speed")) or 0
+        local currSpeed = tonumber(rawget(current, "speed")) or 0
+        if candSpeed > 0 and currSpeed <= 0 then return true end
+        if rawget(candidate, "walk") ~= nil and rawget(current, "walk") == nil and currSpeed <= 0 then return true end
+        if rawget(candidate, "canSuper") ~= nil and rawget(current, "canSuper") == nil then return true end
+        return false
+    end
 
     local function refreshRuntimeTables(force)
         local now = os.clock()
@@ -207,11 +88,14 @@ return function(Window, ctx)
         for _, obj in ipairs(gcList) do
             if type(obj) == "table" then
                 if rawget(obj, "gear") ~= nil and rawget(obj, "rpm") ~= nil and rawget(obj, "speed") ~= nil then
-                    cachedRideState = obj
+                    if isBetterRideState(obj, cachedRideState) then
+                        cachedRideState = obj
+                    end
+                elseif type(rawget(obj, "data")) == "table" and rawget(obj, "replay") ~= nil then
+                    cachedRideSettings = obj
                 elseif rawget(obj, "coins") ~= nil and rawget(obj, "spins") ~= nil and rawget(obj, "quests") ~= nil then
                     cachedPlayerData = obj
                 end
-                if cachedRideState and cachedPlayerData then break end
             end
         end
     end
@@ -288,38 +172,60 @@ return function(Window, ctx)
 
     local function findRaceModelForPlayer(plr)
         local plrName = plr.Name
+        local plrDisp = plr.DisplayName
         local plrChar = plr.Character
+
+        local function matchesName(m)
+            return m.Name == plrName or (plrDisp and m.Name == plrDisp)
+        end
+
+        local fallback = nil
         for _, child in ipairs(Workspace:GetChildren()) do
-            if child:IsA("Model") and child.Name == plrName and child ~= plrChar then
-                return child
+            if child:IsA("Model") and matchesName(child) then
+                if child:FindFirstChild("NameAnchor") or child:FindFirstChild("Rider") then
+                    return child
+                end
+                if child ~= plrChar and not fallback then
+                    fallback = child
+                end
             end
         end
         for _, folderName in ipairs({ "Others", "Rivals" }) do
             local folder = Workspace:FindFirstChild(folderName)
             if folder then
-                local m = folder:FindFirstChild(plrName)
-                if m and m:IsA("Model") and m ~= plrChar then
-                    return m
+                for _, m in ipairs(folder:GetChildren()) do
+                    if m:IsA("Model") and matchesName(m) then
+                        if m:FindFirstChild("NameAnchor") or m:FindFirstChild("Rider") then
+                            return m
+                        end
+                        if m ~= plrChar and not fallback then
+                            fallback = m
+                        end
+                    end
                 end
             end
         end
-        return nil
+        return fallback
     end
 
     local function resolvePlayerVisualTarget(plr)
+        local raceModel = findRaceModelForPlayer(plr)
+        if raceModel then
+            local pos, part = resolveModelPosAndPart(raceModel)
+            if pos then
+                return raceModel, part, pos
+            end
+        end
+
         local rChar = plr.Character
         if rChar and rChar.Parent then
             local rRoot = rChar:FindFirstChild("HumanoidRootPart")
             if rRoot and rRoot:IsA("BasePart") then
                 return rChar, rRoot, rRoot.Position
             end
-        end
-
-        local raceModel = findRaceModelForPlayer(plr)
-        if raceModel then
-            local pos, part = resolveModelPosAndPart(raceModel)
+            local pos, part = resolveModelPosAndPart(rChar)
             if pos then
-                return raceModel, part, pos
+                return rChar, part, pos
             end
         end
         return nil, nil, nil
@@ -527,27 +433,7 @@ return function(Window, ctx)
     end
 
     -- UI Tabs
-    local BikeTab = Window:CreateTab("Bike & Physics", "zap")
-    BikeTab:CreateSection("Endurance & Stability")
-    BikeTab:CreateToggle({
-        Name = "Infinite Stamina / No Bonk",
-        CurrentValue = false,
-        Flag = "Velo_InfStamina",
-        Callback = function(v)
-            settings.infiniteStamina = v == true
-            applyStamina()
-        end,
-    })
-    BikeTab:CreateToggle({
-        Name = "No Falls / Anti-Wipeout",
-        CurrentValue = false,
-        Flag = "Velo_NoFalls",
-        Callback = function(v)
-            settings.noFalls = v == true
-            applyNoFalls()
-        end,
-    })
-
+    local BikeTab = Window:CreateTab("Bike & Drivetrain", "zap")
     BikeTab:CreateSection("Drivetrain & Cadence")
     BikeTab:CreateToggle({
         Name = "Auto-Gear / Optimal Cadence",
@@ -555,38 +441,6 @@ return function(Window, ctx)
         Flag = "Velo_AutoGear",
         Callback = function(v)
             settings.autoGear = v == true
-        end,
-    })
-
-    BikeTab:CreateSection("Drafting & Cornering")
-    BikeTab:CreateToggle({
-        Name = "Enhanced Draft / Slipstream",
-        CurrentValue = false,
-        Flag = "Velo_EnhancedDraft",
-        Callback = function(v)
-            settings.enhancedDraft = v == true
-            applyDraft()
-        end,
-    })
-    BikeTab:CreateSlider({
-        Name = "Draft Multiplier",
-        Range = { 1, 5 },
-        Increment = 0.25,
-        CurrentValue = 2,
-        Suffix = "x",
-        Flag = "Velo_DraftMult",
-        Callback = function(v)
-            settings.draftMultiplier = tonumber(v) or 2
-            if settings.enhancedDraft then applyDraft() end
-        end,
-    })
-    BikeTab:CreateToggle({
-        Name = "Enhanced Grip & Cornering",
-        CurrentValue = false,
-        Flag = "Velo_EnhancedGrip",
-        Callback = function(v)
-            settings.enhancedGrip = v == true
-            applyGrip()
         end,
     })
 
@@ -659,43 +513,10 @@ return function(Window, ctx)
         end,
     })
 
-    UtilityTab:CreateSection("On-Foot & Paddock")
-    UtilityTab:CreateToggle({
-        Name = "On-Foot Speed Boost",
-        CurrentValue = false,
-        Flag = "Velo_OnFootBoost",
-        Callback = function(v)
-            settings.onFootSpeed = v == true
-            if not settings.onFootSpeed and savedWalkSpeed then
-                local ch = LocalPlayer and LocalPlayer.Character
-                local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-                if hum then hum.WalkSpeed = savedWalkSpeed end
-                savedWalkSpeed = nil
-            end
-        end,
-    })
-    UtilityTab:CreateSlider({
-        Name = "On-Foot WalkSpeed",
-        Range = { 16, 22 },
-        Increment = 1,
-        CurrentValue = 18,
-        Flag = "Velo_OnFootWalkSpeed",
-        Callback = function(v)
-            settings.onFootWalkSpeed = math.clamp(tonumber(v) or 18, 16, 22)
-        end,
-    })
+    UtilityTab:CreateSection("Paddock")
     UtilityTab:CreateButton({
         Name = "Trigger Paddock Vote",
         Callback = triggerPaddockVote,
-    })
-    UtilityTab:CreateButton({
-        Name = "Reset All Bike Configs",
-        Callback = function()
-            resetAllConfigs()
-            if type(Window.Notify) == "function" then
-                Window:Notify({ Title = "Velo", Content = "All BikeConfig & Dynamics values restored." })
-            end
-        end,
     })
 
     local function readZone(sOrPos)
@@ -729,21 +550,6 @@ return function(Window, ctx)
 
         local ch = LocalPlayer and LocalPlayer.Character
         local root = ch and ch:FindFirstChild("HumanoidRootPart")
-        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-
-        -- On-Foot Speed Boost
-        if hum then
-            local isOnFoot = ch:GetAttribute("OnFoot") == true
-            if settings.onFootSpeed and isOnFoot then
-                if savedWalkSpeed == nil then
-                    savedWalkSpeed = hum.WalkSpeed
-                end
-                hum.WalkSpeed = settings.onFootWalkSpeed
-            elseif savedWalkSpeed ~= nil then
-                hum.WalkSpeed = savedWalkSpeed
-                savedWalkSpeed = nil
-            end
-        end
 
         local cam = Workspace.CurrentCamera
         local localPos = (root and root.Position) or (cam and cam.CFrame.Position)
@@ -755,14 +561,20 @@ return function(Window, ctx)
         local currentRpm = cachedRideState and tonumber(rawget(cachedRideState, "rpm"))
         local optimalGear = computeOptimalGear(speed, currentRpm)
 
-        -- Auto-Gear / Optimal Cadence
+        -- Auto-Gear / Optimal Cadence (only shifts when manual gears are active)
         if settings.autoGear and cachedRideState and currentGear and speed > 1 then
-            if currentGear ~= optimalGear and (now - lastGearShift >= 0.25) then
+            local isManual = (cachedRideSettings and type(cachedRideSettings.data) == "table" and cachedRideSettings.data.manual == true)
+                or (rawget(cachedRideState, "shift") ~= nil)
+            if isManual and currentGear ~= optimalGear and (now - lastGearShift >= 0.25) then
                 lastGearShift = now
-                if currentGear < optimalGear then
-                    tapKey(Enum.KeyCode.E)
+                if VirtualInputManager then
+                    if currentGear < optimalGear then
+                        tapKey(Enum.KeyCode.E)
+                    else
+                        tapKey(Enum.KeyCode.Q)
+                    end
                 else
-                    tapKey(Enum.KeyCode.Q)
+                    cachedRideState.shift = optimalGear
                 end
             end
         end
@@ -791,29 +603,51 @@ return function(Window, ctx)
             local bestDist = draftReach
 
             if (settings.rider3SP or settings.draftTargetLine) and localPos then
+                local seenModels = {}
+                local function addRiderEntry(keyObj, nameStr, rModel, rPart, rPos)
+                    local offset = rPos - localPos
+                    local dist = offset.Magnitude
+                    local isAhead = localLook and dist > 0.1 and (offset.Unit:Dot(localLook) > 0.35) or false
+                    local inDraft = isAhead and dist <= draftReach
+                    local draftRatio = inDraft and math.clamp(1 - (dist / math.max(draftReach, 1)), 0.05, 1) or 0
+                    local info = {
+                        player = keyObj,
+                        name = nameStr,
+                        character = rModel,
+                        root = rPart,
+                        worldPos = rPos,
+                        distance = dist,
+                        inDraft = inDraft,
+                        draftRatio = draftRatio,
+                    }
+                    riders[#riders + 1] = info
+                    if inDraft and dist < bestDist then
+                        bestDist = dist
+                        bestTarget = info
+                    end
+                end
+
                 for _, plr in ipairs(Players:GetPlayers()) do
                     if plr ~= LocalPlayer then
                         local rModel, rPart, rPos = resolvePlayerVisualTarget(plr)
                         if rPos then
-                            local offset = rPos - localPos
-                            local dist = offset.Magnitude
-                            local isAhead = localLook and dist > 0.1 and (offset.Unit:Dot(localLook) > 0.35) or false
-                            local inDraft = isAhead and dist <= draftReach
-                            local draftRatio = inDraft and math.clamp(1 - (dist / math.max(draftReach, 1)), 0.05, 1) or 0
-                            local info = {
-                                player = plr,
-                                name = plr.Name,
-                                character = rModel,
-                                root = rPart,
-                                worldPos = rPos,
-                                distance = dist,
-                                inDraft = inDraft,
-                                draftRatio = draftRatio,
-                            }
-                            riders[#riders + 1] = info
-                            if inDraft and dist < bestDist then
-                                bestDist = dist
-                                bestTarget = info
+                            if rModel then seenModels[rModel] = true end
+                            addRiderEntry(plr, plr.Name, rModel, rPart, rPos)
+                        end
+                    end
+                end
+
+                local localName = LocalPlayer and LocalPlayer.Name
+                local localDisp = LocalPlayer and LocalPlayer.DisplayName
+                local localChar = LocalPlayer and LocalPlayer.Character
+                for _, child in ipairs(Workspace:GetChildren()) do
+                    if child:IsA("Model") and not seenModels[child] and child ~= localChar
+                        and child.Name ~= localName and child.Name ~= localDisp then
+                        if child:FindFirstChild("NameAnchor") then
+                            local rPos, rPart = resolveModelPosAndPart(child)
+                            if rPos then
+                                seenModels[child] = true
+                                addRiderEntry(child, child.Name, child, rPart, rPos)
                             end
                         end
                     end
@@ -882,13 +716,6 @@ return function(Window, ctx)
             pcall(function() c:Disconnect() end)
         end
         table.clear(connections)
-        resetAllConfigs()
-        if savedWalkSpeed ~= nil then
-            local ch = LocalPlayer and LocalPlayer.Character
-            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-            if hum then pcall(function() hum.WalkSpeed = savedWalkSpeed end) end
-            savedWalkSpeed = nil
-        end
         if ctx.platformAdapter and type(ctx.platformAdapter.destroy) == "function" then
             pcall(ctx.platformAdapter.destroy)
         end
@@ -900,8 +727,6 @@ return function(Window, ctx)
     api = {
         Destroy = Destroy,
         destroy = Destroy,
-        resetAllConfigs = resetAllConfigs,
-        origBikeConfig = origBikeConfig,
         resolveModelPosAndPart = resolveModelPosAndPart,
         resolvePlayerVisualTarget = resolvePlayerVisualTarget,
     }
