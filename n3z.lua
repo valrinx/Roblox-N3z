@@ -57,6 +57,16 @@ local N3Z_VERSION = "v2.4.7"
 -- ---------- module registry (mirror of the old project's registry) ----------
 -- add a module: {id,name,version,game,placeIds?,gameIds?,file,envKey?,coreFile?,platformFiles?,visualOcclusion?}
 local MODULES = {
+    { id = "velo", name = "Velo [Release]", configName = "Velo",
+      version = "1.0.0", game = "Velo [Release]",
+      placeIds = { 140143617091915 }, gameIds = { 10786038008 },
+      file = "modules/velo.lua", envKey = "__N3Z_VELO",
+      visualOcclusion = true,
+      coreFile = "modules/velo/core.lua",
+      platformFiles = {
+          pc = "modules/velo/pc.lua",
+          mobile = "modules/velo/mobile.lua",
+      } },
     { id = "steelfighters", name = "Steel Fighters", configName = "SteelFighters",
       version = "v1.0.0", game = "Steel Fighters",
       placeIds = { 74122653145285 }, gameIds = { 10765618402 },
