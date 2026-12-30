@@ -58,7 +58,7 @@ return function(Window, ctx)
 
     local settings = {
         maxSpeedOverride = false,
-        maxSpeedValue = 64,
+        maxSpeedValue = 34,
         aeroZeroDrag = false,
         infiniteStamina = false,
         noFalls = false,
@@ -71,7 +71,7 @@ return function(Window, ctx)
         telemetryHUD = false,
 
         onFootSpeed = false,
-        onFootWalkSpeed = 32,
+        onFootWalkSpeed = 18,
     }
 
     local savedWalkSpeed = nil
@@ -88,9 +88,10 @@ return function(Window, ctx)
     local function applyMaxSpeed()
         if not BikeConfig then return end
         if settings.maxSpeedOverride then
+            local safeMax = math.clamp(tonumber(settings.maxSpeedValue) or 34, 32, 36)
             local baseMax = origBikeConfig.MaxSpeed or 32
-            local ratio = settings.maxSpeedValue / math.max(baseMax, 1)
-            BikeConfig.MaxSpeed = settings.maxSpeedValue
+            local ratio = math.clamp(safeMax / math.max(baseMax, 1), 1, 1.125)
+            BikeConfig.MaxSpeed = safeMax
             if origBikeConfig.CruiseForce then
                 BikeConfig.CruiseForce = origBikeConfig.CruiseForce * ratio
             end
@@ -108,9 +109,9 @@ return function(Window, ctx)
     local function applyAero()
         if not BikeConfig then return end
         if settings.aeroZeroDrag then
-            BikeConfig.Drag = 0
-            BikeConfig.TuckDrag = 0
-            BikeConfig.WindCost = 0
+            local tuckVal = origBikeConfig.TuckDrag or 0.0024
+            BikeConfig.Drag = tuckVal
+            BikeConfig.TuckDrag = tuckVal
         else
             restoreKeys({ "Drag", "TuckDrag", "WindCost" })
         end
@@ -205,28 +206,76 @@ return function(Window, ctx)
         end
     end
 
+    local function getInteractWorldPos(inst)
+        local p = inst.Parent
+        if not p then return nil end
+        if p:IsA("Attachment") then
+            return p.WorldPosition
+        elseif p:IsA("BasePart") then
+            return p.Position
+        elseif p:IsA("Model") then
+            return p:GetPivot().Position
+        end
+        return nil
+    end
+
     local function triggerPaddockVote()
-        local fired = 0
-        local root = Workspace:FindFirstChild("Sky Paddock") or Workspace
-        for _, desc in ipairs(root:GetDescendants()) do
+        local ch = LocalPlayer and LocalPlayer.Character
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        local charPos = root and root.Position or (ch and ch:GetPivot().Position)
+        if not charPos then
+            if type(Window.Notify) == "function" then
+                Window:Notify({ Title = "Velo", Content = "Character position unavailable" })
+            end
+            return 0
+        end
+
+        local bestTarget = nil
+        local bestDist = math.huge
+        local rootContainer = Workspace:FindFirstChild("Sky Paddock") or Workspace
+        for _, desc in ipairs(rootContainer:GetDescendants()) do
             local nameLower = string.lower(desc.Name)
             local parentName = desc.Parent and string.lower(desc.Parent.Name) or ""
-            if desc:IsA("ProximityPrompt") and (nameLower:find("vote") or parentName:find("vote")) then
-                if type(fireproximityprompt) == "function" then
-                    pcall(fireproximityprompt, desc)
-                    fired = fired + 1
+            local isVote = nameLower:find("vote") or parentName:find("vote")
+            if isVote then
+                if desc:IsA("ProximityPrompt") and desc.Enabled == true and type(fireproximityprompt) == "function" then
+                    local pos = getInteractWorldPos(desc)
+                    local maxDist = desc.MaxActivationDistance or 10
+                    if pos then
+                        local dist = (pos - charPos).Magnitude
+                        if dist <= maxDist and dist < bestDist then
+                            bestDist = dist
+                            bestTarget = { kind = "prompt", inst = desc }
+                        end
+                    end
+                elseif desc:IsA("ClickDetector") and type(fireclickdetector) == "function" then
+                    local pos = getInteractWorldPos(desc)
+                    local maxDist = desc.MaxActivationDistance or 32
+                    if pos then
+                        local dist = (pos - charPos).Magnitude
+                        if dist <= maxDist and dist < bestDist then
+                            bestDist = dist
+                            bestTarget = { kind = "click", inst = desc }
+                        end
+                    end
                 end
-            elseif desc:IsA("ClickDetector") and (nameLower:find("vote") or parentName:find("vote")) then
-                if type(fireclickdetector) == "function" then
-                    pcall(fireclickdetector, desc)
-                    fired = fired + 1
-                end
+            end
+        end
+
+        local fired = 0
+        if bestTarget then
+            if bestTarget.kind == "prompt" then
+                local ok = pcall(fireproximityprompt, bestTarget.inst)
+                if ok then fired = 1 end
+            elseif bestTarget.kind == "click" then
+                local ok = pcall(fireclickdetector, bestTarget.inst)
+                if ok then fired = 1 end
             end
         end
         if type(Window.Notify) == "function" then
             Window:Notify({
                 Title = "Velo",
-                Content = fired > 0 and ("Triggered " .. tostring(fired) .. " paddock vote interact(s)") or "No paddock vote interact found",
+                Content = fired > 0 and "Triggered nearest paddock vote" or "No paddock vote in range",
             })
         end
         return fired
@@ -251,17 +300,17 @@ return function(Window, ctx)
     })
     BikeTab:CreateSlider({
         Name = "Max Speed",
-        Range = { 32, 160 },
-        Increment = 2,
-        CurrentValue = 64,
+        Range = { 32, 36 },
+        Increment = 0.5,
+        CurrentValue = 34,
         Flag = "Velo_MaxSpeedValue",
         Callback = function(v)
-            settings.maxSpeedValue = tonumber(v) or 64
+            settings.maxSpeedValue = math.clamp(tonumber(v) or 34, 32, 36)
             if settings.maxSpeedOverride then applyMaxSpeed() end
         end,
     })
     BikeTab:CreateToggle({
-        Name = "Aero / Zero Drag",
+        Name = "Aero / Tuck Drag",
         CurrentValue = false,
         Flag = "Velo_AeroZeroDrag",
         Callback = function(v)
@@ -371,12 +420,12 @@ return function(Window, ctx)
     })
     UtilityTab:CreateSlider({
         Name = "On-Foot WalkSpeed",
-        Range = { 16, 100 },
-        Increment = 2,
-        CurrentValue = 32,
+        Range = { 16, 22 },
+        Increment = 1,
+        CurrentValue = 18,
         Flag = "Velo_OnFootWalkSpeed",
         Callback = function(v)
-            settings.onFootWalkSpeed = tonumber(v) or 32
+            settings.onFootWalkSpeed = math.clamp(tonumber(v) or 18, 16, 22)
         end,
     })
     UtilityTab:CreateButton({
